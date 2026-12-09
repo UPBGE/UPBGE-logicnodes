@@ -23,6 +23,7 @@ from .props.customnode import _registered_custom_classes
 from .preferences import LogicNodesAddonPreferences
 from .utilities import preferences as prefs
 from .generator.tree_code_generator import generate_logic_node_code
+from .editor import nodetree as _nodetree
 from .editor.nodetree import LogicNodeTree
 # from . import basicnodes
 from . import utilities as utils
@@ -269,15 +270,17 @@ RENAMING = False
 @persistent
 def _on_deps_update(self, context):
     global RENAMING
-    if RENAMING:
+    if RENAMING or _nodetree.is_updating_names():
         return
     else:
         RENAMING = True
-        for tree in bpy.data.node_groups:
-            if isinstance(tree, LogicNodeTree):
-                if tree.name != tree.old_name:
-                    tree.update_name()
-        RENAMING = False
+        try:
+            for tree in list(bpy.data.node_groups):
+                if isinstance(tree, LogicNodeTree):
+                    if tree.name != tree.old_name:
+                        tree.update_name()
+        finally:
+            RENAMING = False
 
     if not prefs().auto_switch_trees:
         return
