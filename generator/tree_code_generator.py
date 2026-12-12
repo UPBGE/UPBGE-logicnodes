@@ -17,7 +17,11 @@ def generate_logic_node_code():
     global WARNING_MESSAGES
     WARNING_MESSAGES.clear()
 
-    logic_trees = [tree for tree in bpy.data.node_groups if tree.bl_idname == LogicNodeTree.bl_idname]
+    logic_trees = [
+        tree
+        for tree in bpy.data.node_groups
+        if tree.bl_idname == LogicNodeTree.bl_idname and tree.library is None
+    ]
     for tree in logic_trees:
         tree.mark_invalid_links()
         # if tree.changes_staged:
@@ -63,15 +67,12 @@ class BLTextWrapper(AbstractTextBuffer):
         self.text = text
 
     def get_text(self, name):
-        text = bpy.data.texts.get(name)
+        text = next(
+            (t for t in bpy.data.texts if t.name == name and t.library is None),
+            None,
+        )
         if text is None:
-            bpy.ops.text.new()
-            for t in bpy.data.texts:
-                if t.library is not None:
-                    break
-                else:
-                    text = t
-            text.name = name
+            text = bpy.data.texts.new(name=name)
         return text
 
     def clear(self):

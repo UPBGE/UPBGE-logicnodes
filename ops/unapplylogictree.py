@@ -3,11 +3,11 @@ from ..utilities import success
 from ..utilities import strip_tree_name
 from ..utilities import py_module_name_for_stripped_tree_name
 from ..utilities import make_valid_name
-from ..utilities import success
 from ..utilities import remove_tree_item_from_object
 from ..utilities import remove_network_initial_status_key
 from bpy.types import Operator
 import bpy
+import sys
 
 
 @operator
@@ -16,8 +16,8 @@ class LOGIC_NODES_OT_unapply_logic_tree(Operator):
     bl_label = "Remove"
     bl_options = {'REGISTER', 'UNDO'}
     bl_description = "Remove the tree from the selected objects"
-    tree_name: bpy.props.StringProperty()
-    from_obj_name: bpy.props.StringProperty()
+    tree_name: bpy.props.StringProperty(options={"SKIP_SAVE"})
+    from_obj_name: bpy.props.StringProperty(options={"SKIP_SAVE"})
 
     @classmethod
     def poll(cls, context):
@@ -29,60 +29,128 @@ class LOGIC_NODES_OT_unapply_logic_tree(Operator):
             stripped_tree_name
         )
         py_module_name = py_module_name.split('NL')[-1]
-        orig_ob = bpy.context.object
-        try:
-            ob = bpy.data.objects[self.from_obj_name]
-        except Exception:
+        orig_ob = getattr(bpy.context, "object", None)
+        if self.from_obj_name:
+            ob = next(
+                (
+                    o
+                    for o in bpy.data.objects
+                    if o.name == self.from_obj_name and o.library is None
+                ),
+                None,
+            )
+        else:
             ob = orig_ob
 
-        if not ob:
-            return {'FINISHED'}
+        if not ob or ob.library is not None:
+            return {"FINISHED"}
 
-        bpy.context.view_layer.objects.active = ob
-        tree_name = make_valid_name(self.tree_name)
-        module = f'nl_{tree_name.lower()}'
-        for text in bpy.data.texts:
-            if text.name == f'{module}.py':
-                bpy.data.texts.remove(text)
-        gs = ob.game
-        for idx, c in enumerate(gs.components):
-            if c.module == module:
-                bpy.ops.logic.python_component_remove(index=idx)
-
-        # XXX: Remove this block in a future update; Legacy code
-        #-------------------------------------------------------
-        controllers = [
-            c for c in gs.controllers if py_module_name in c.name
-        ]
-        actuators = [
-            a for a in gs.actuators if py_module_name in a.name
-        ]
-        sensors = [
-            s for s in gs.sensors if py_module_name in s.name
-        ]
-        for s in sensors:
-            bpy.ops.logic.sensor_remove(sensor=s.name, object=ob.name)
-        for c in controllers:
-            bpy.ops.logic.controller_remove(
-                controller=c.name, object=ob.name
+        def _in_view_layer(vl, target):
+            if vl is None:
+                return False
+            return vl.objects.get(target.name) == target or (
+                target.name in vl.objects
+                and any(o == target for o in vl.objects)
             )
-        for a in actuators:
-            bpy.ops.logic.actuator_remove(actuator=a.name, object=ob.name)
-        # XXX: Finish
-        #-----------------------------------------------------------------
 
-        remove_tree_item_from_object(
-            ob, self.tree_name
-        )
-        remove_network_initial_status_key(
-            ob, self.tree_name
-        )
-        success("Successfully removed tree {} from object {}.".format(
-            self.tree_name,
-            ob.name
-        ))
-        bpy.context.view_layer.objects.active = orig_ob
-        return {'FINISHED'}
+        target_sc = None
+        target_vl = None
+        cur_sc = getattr(bpy.context, "scene", None)
+        cur_vl = getattr(bpy.context, "view_layer", None)
+        if cur_sc is not None and _in_view_layer(cur_vl, ob):
+            target_sc = cur_sc
+            target_vl = cur_vl
+        else:
+            for sc in bpy.data.scenes:
+                for vl in sc.view_layers:
+                    if _in_view_layer(vl, ob):
+                        target_sc = sc
+                        target_vl = vl
+                        break
+                if target_vl is not None:
+                    break
+
+        tree_name = make_valid_name(self.tree_name)
+        module = f"nl_{tree_name.lower()}"
+        gs = ob.game
+
+        override = {"object": ob, "active_object": ob}
+        prev_active = None
+        if target_sc is not None and target_vl is not None:
+            override["scene"] = target_sc
+            override["view_layer"] = target_vl
+            prev_active = target_vl.objects.active
+            target_vl.objects.active = ob
+
+        had_matching_comp = any(c.module == module for c in gs.components)
+        removed_all_matching = True
+        try:
+            with bpy.context.temp_override(**override):
+                for idx in range(len(gs.components) - 1, -1, -1):
+                    if gs.components[idx].module == module:
+                        if bpy.ops.logic.python_component_remove.poll():
+                            res = bpy.ops.logic.python_component_remove(
+                                index=idx
+                            )
+                            if res != {"FINISHED"}:
+                                removed_all_matching = False
+                        else:
+                            removed_all_matching = False
+
+                still_referenced = any(
+                    c.module == module
+                    for o in bpy.data.objects
+                    if o.library is None
+                    for c in o.game.components
+                )
+                if not still_referenced:
+                    sys.modules.pop(module, None)
+                    for text in list(bpy.data.texts):
+                        if (
+                            text.name == f"{module}.py"
+                            and text.library is None
+                        ):
+                            bpy.data.texts.remove(text)
+
+                # XXX: Remove this block in a future update; Legacy code
+                #-------------------------------------------------------
+                controllers = [
+                    c for c in gs.controllers if py_module_name in c.name
+                ]
+                actuators = [
+                    a for a in gs.actuators if py_module_name in a.name
+                ]
+                sensors = [
+                    s for s in gs.sensors if py_module_name in s.name
+                ]
+                for s in sensors:
+                    bpy.ops.logic.sensor_remove(sensor=s.name, object=ob.name)
+                for c in controllers:
+                    bpy.ops.logic.controller_remove(
+                        controller=c.name, object=ob.name
+                    )
+                for a in actuators:
+                    bpy.ops.logic.actuator_remove(
+                        actuator=a.name, object=ob.name
+                    )
+                # XXX: Finish
+                #-------------------------------------------------------
+
+                if not had_matching_comp or removed_all_matching:
+                    remove_tree_item_from_object(ob, self.tree_name)
+                    if (
+                        f"NL__{tree_name}" in ob.game.properties
+                        and bpy.ops.object.game_property_remove.poll()
+                    ):
+                        remove_network_initial_status_key(ob, self.tree_name)
+                    success(
+                        f"Successfully removed tree {self.tree_name} "
+                        f"from object {ob.name}."
+                    )
+        finally:
+            if target_vl is not None:
+                target_vl.objects.active = prev_active
+        return {"FINISHED"}
 
     def remove_tree_from_object_pcoll(self, ob, treename):
         index = None
