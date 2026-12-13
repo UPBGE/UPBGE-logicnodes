@@ -134,11 +134,16 @@ def socket_type(obj):
 
 
 def update_draw(self, context=None):
-    tree = getattr(context.space_data, 'edit_tree')
-    if tree:
+    tree = getattr(self, "id_data", None)
+    if tree is None:
+        space_data = getattr(context, "space_data", None)
+        tree = getattr(space_data, "edit_tree", None)
+    if tree is not None and hasattr(tree, "changes_staged"):
         tree.changes_staged = True
-    if hasattr(context, 'node'):
-        context.node.update_draw(context)
+    node = getattr(context, "node", None)
+    update_fn = getattr(node, "update_draw", None)
+    if callable(update_fn):
+        update_fn(context)
 
 
 class NodeSocketLogic:
