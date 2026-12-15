@@ -3,7 +3,7 @@ from bpy.types import Operator
 import os
 import sys
 import bpy
-from ..utilities import install_scripts
+from ..utilities import project
 import shutil
 import json
 import subprocess
@@ -43,11 +43,17 @@ class LOGIC_NODES_OT_generate_project(Operator):
                 engine_path = os.path.join(project_path, 'engine')
                 paths.append(engine_path)
                 shutil.copytree(upbge_path, engine_path, dirs_exist_ok=True, symlinks=prefs.use_symlink)
-                shutil.copyfile(os.path.join(__file__, os.path.pardir, os.path.pardir, 'utilities', 'build.py'), os.path.join(project_path, 'build.py'))
             except Exception as e:
                 print(e)
         for path in paths:
             os.makedirs(path, exist_ok=True)
+
+        project.write_build_files(project_path, prefs)
+        if prefs.link_scripts:
+            try:
+                project.link_scripts_module(project_path, project.get_module_name(prefs, project_path))
+            except Exception as e:
+                self.report({'WARNING'}, f'Could not link scripts module: {e}')
 
         mainfile_path = os.path.join(project_path, 'data', 'levels', 'main.blend')
         bpy.ops.wm.save_as_mainfile(filepath=mainfile_path)
@@ -56,11 +62,7 @@ class LOGIC_NODES_OT_generate_project(Operator):
             f"{upbge_path}/blender --python {os.path.join(__file__, os.path.pardir, os.path.pardir, 'utilities', 'make_launcher.py')} -- {project_path}"
         )
 
-        build_file = os.path.join(project_path, 'build.windows.bat')
         settings_file = os.path.join(project_path, 'bin', 'settings.json')
-
-        with open(build_file, 'w') as f:
-            f.write(install_scripts.windows_build)
 
         # with open(settings_file, 'w') as f:
         settings = {      

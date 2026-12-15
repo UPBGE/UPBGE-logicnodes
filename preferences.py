@@ -23,6 +23,9 @@ class LogicNodesAddonPreferences(bpy.types.AddonPreferences):
     project_path: bpy.props.StringProperty(name='Project Path', subtype='FILE_PATH')
     copy_engine: bpy.props.BoolProperty(name='Copy Engine', default=True)
     use_symlink: bpy.props.BoolProperty(name='As Symlink', default=True, description='Engine will not actually be copied, but a symlink will be created to have the engine available from the project path')
+    module_name: bpy.props.StringProperty(name='Module Name', description='Name under which data/scripts is importable. Defaults to the project folder name')
+    link_scripts: bpy.props.BoolProperty(name='Link Scripts Module', default=True, description='Link data/scripts into the engine site-packages so it is importable as a module and packed on build')
+    build_exclude: bpy.props.StringProperty(name='Build Excludes', description='Initial entries (space separated, wildcards allowed) for the project\'s build_exclude.txt. Missing entries are added whenever build files are written; edit build_exclude.txt directly for anything else')
 
     use_reload_text: bpy.props.BoolProperty(default=True)
     auto_switch_trees: bpy.props.BoolProperty(default=True, description='Automatically switch to relevant logic trees when selecting objects')

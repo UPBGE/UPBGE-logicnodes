@@ -44,5 +44,7 @@ from .startuipreview import LOGIC_NODES_OT_start_ui_preview
 from .addportal import LOGIC_NODES_OT_add_portal_in
 from .addportal import LOGIC_NODES_OT_add_portal_out
 from .generateproject import LOGIC_NODES_OT_generate_project
+from .linkscriptsmodule import LOGIC_NODES_OT_link_scripts_module
+from .updatebuildfiles import LOGIC_NODES_OT_update_build_files
 
 # from .addallnodes import LOGIC_NODES_OT_add_all_nodes
