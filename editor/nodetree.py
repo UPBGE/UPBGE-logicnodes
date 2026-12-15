@@ -24,7 +24,9 @@ class LogicNodeTree(NodeTree):
 
     def group_update(self, context: Context) -> None:
         for n in self.nodes:
-            n.group_update(self)
+            fn = getattr(n, "group_update", None)
+            if callable(fn):
+                fn(self)
 
     changes_staged: BoolProperty(default=False)
 
@@ -86,8 +88,9 @@ class LogicNodeTree(NodeTree):
 
     def update_draw(self, context):
         for n in self.nodes:
-            if hasattr(n, 'update_draw'):
-                n.update_draw(context)
+            fn = getattr(n, "update_draw", None)
+            if callable(fn):
+                fn(context)
 
     def color_sockets(self):
         for n in filter(lambda n: isinstance(n, NodeReroute), self.nodes):
@@ -113,5 +116,7 @@ class LogicNodeTree(NodeTree):
         self.changes_staged = True
     
         for n in self.nodes:
-            n.update()
+            fn = getattr(n, "update", None)
+            if callable(fn):
+                fn()
         self.color_sockets()
